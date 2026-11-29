@@ -1,8 +1,8 @@
-# DynoHash
+# Project Canopy
 
 **Flow-affine packet distribution and adaptive detector load balancing with P4.**
 
-DynoHash is a network research prototype built with P4, BMv2, P4Runtime, Python,
+Canopy(dynohash for this repositories purpose) is a network research prototype built with P4, BMv2, P4Runtime, Python,
 and Mininet. It distributes IPv4 TCP/UDP traffic across three detector servers,
 collects traffic statistics, and evaluates whether moving a traffic bucket would
 improve the load distribution.
@@ -28,6 +28,13 @@ current verification.
 See [Checkpoint 6](docs/checkpoint6.md) for the opt-in startup, live scenarios
 and monitoring dashboard. The historical reports remain in their respective
 checkpoint documents.
+
+Checkpoint 5's reviewed live normal scenario (bucket 57, `d1 -> d2 -> d1`, full
+64-entry restoration, unchanged BMv2 PID, no cleanup errors) **PASSED**; see
+[Checkpoint 5](docs/checkpoint5.md) and `docs/evidence/checkpoint5-live-b_mpsqxm.summary.json`.
+Failure-injection and live adaptive-loop integration scenarios are not established
+by that evidence. State transfer remains best-effort: not atomic, exactly-once, or
+lossless.
 
 ## How it works
 
@@ -123,6 +130,23 @@ The CP6 runbook includes the Mininet CLI import checks and monitoring endpoints.
 Commands below assume the repository is checked out at `~/dynohash` and that each
 terminal starts in that directory. Commands labeled **Mininet CLI** are entered at
 the `mininet>` prompt; ordinary shell commands run in a separate VM terminal.
+
+### Quick start with `make`
+
+Run `make init` once (creates `.venv`, installs the pinned Python dependencies, and
+installs Mininet/BMv2/p4c for the detected Ubuntu release). Then each of the three
+regular terminals below has a matching target:
+
+| Terminal | Purpose | Command |
+| --- | --- | --- |
+| A | Topology | `make topology` |
+| B | Collector | `make collector` |
+| C | Adaptive controller (dry-run) | `make adaptive` |
+| C | Adaptive controller (live) | `make adaptive-live` |
+
+This covers steps 1, 3, and 5 below. The one-time empty-switch provisioning (step 2)
+and starting detectors from the Mininet CLI (step 4) are still manual, since they run
+inside an already-open terminal/CLI rather than as a standalone command.
 
 ### 1. Start the topology — regular terminal A
 
@@ -283,19 +307,24 @@ cd ~/dynohash
 .venv/bin/python -m unittest discover -s tests/controller -v
 .venv/bin/python -m unittest discover -s tests/detectors -v
 .venv/bin/python -m unittest discover -s tests/adaptive -v
+.venv/bin/python -m unittest discover -s tests/state -v
 ```
+
+The Checkpoint 5 suite requires generated hash evidence (`tools/verify_checkpoint5_hash.py`)
+and will error on two attribution tests without it; see [Checkpoint 5](docs/checkpoint5.md).
 
 | Suite | Latest recorded passing count |
 | --- | ---: |
 | Checkpoint 2/controller | 23 |
 | Checkpoint 3/detectors and HTTP | 26 |
 | Checkpoint 4/adaptive | 44 |
-| **Total** | **93** |
+| Checkpoint 5/state transfer | 35 |
+| **Total** | **128** |
 
 Syntax and whitespace checks:
 
 ```bash
-.venv/bin/python -m compileall -q controller detectors tests/controller tests/detectors tests/adaptive tests/topology/checkpoint2_migration.py tests/topology/checkpoint3_detection.py tests/topology/checkpoint4_adaptive.py tests/topology/checkpoint4_worker.py tools/initialize_checkpoint2.py
+.venv/bin/python -m compileall -q controller detectors tests/controller tests/detectors tests/adaptive tests/state tests/topology/checkpoint2_migration.py tests/topology/checkpoint3_detection.py tests/topology/checkpoint4_adaptive.py tests/topology/checkpoint4_worker.py tests/topology/checkpoint5_state.py tests/topology/checkpoint5_worker.py tools/initialize_checkpoint2.py tools/verify_checkpoint5_hash.py
 git diff --check
 ```
 
@@ -347,8 +376,9 @@ it starts and cleans up its own services. See the checkpoint documents for detai
 | [`config/dynohash.json`](config/dynohash.json) | Detector IDs, ports, MACs and management addresses |
 | [`config/checkpoint3.json`](config/checkpoint3.json) | Detector window, threshold, cooldown and telemetry endpoint |
 | [`config/checkpoint4.json`](config/checkpoint4.json) | Adaptive thresholds, freshness, cooldowns and migration limits |
-| [`controller/`](controller/) | Manual migration, P4Runtime adapter, adaptive policy and CLI |
-| [`detectors/`](detectors/) | Capture, bounded statistics, telemetry sender and collector |
+| [`config/checkpoint5.json`](config/checkpoint5.json) | State-transfer feature settings, disabled by default |
+| [`controller/`](controller/) | Manual migration, P4Runtime adapter, adaptive policy, state-transfer coordinator and CLIs |
+| [`detectors/`](detectors/) | Capture, bounded statistics, telemetry sender/collector, opt-in state API |
 | [`tests/`](tests/) | Unit/HTTP tests and existing-topology live harnesses |
 | [`tools/`](tools/) | Explicit fresh-switch provisioning and environment records |
 | [`docs/`](docs/) | Detailed checkpoint architecture, commands and evidence |
