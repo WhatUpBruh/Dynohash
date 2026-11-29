@@ -1,0 +1,15 @@
+{
+  "expected_detectors": ["d1", "d2", "d3"],
+  "aggregator_port": 8092,
+  "detector_metrics_port": 9106,
+  "controller_metrics_port": 9107,
+  "window_seconds": 1,
+  "grace_seconds": 2,
+  "retention_windows": 60,
+  "max_victims_per_report": 256,
+  "pending_reports": 4,
+  "http_timeout_seconds": 0.5,
+  "threshold_pps": 1500,
+  "threshold_bytes_per_second": null,
+  "alert_cooldown_seconds": 10
+}

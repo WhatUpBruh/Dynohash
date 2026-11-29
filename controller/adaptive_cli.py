@@ -22,6 +22,7 @@ def main(argv=None, runtime_factory=None):
     parser.add_argument('--live', action='store_true')
     parser.add_argument('--acknowledge-state-loss', action='store_true',
                         help='Accept imperfect detector-state continuity; optional transfer is best-effort')
+    parser.add_argument('--aggregation-config')
     args = parser.parse_args(argv)
     if not 1 <= args.iterations <= 10000:
         parser.error('iterations must be 1..10000')
@@ -29,6 +30,7 @@ def main(argv=None, runtime_factory=None):
         parser.error('--live also requires --acknowledge-state-loss')
     stopped = threading.Event()
     old_signals = {}
+    metrics = metrics_server = None
     try:
         config = load_settings(args.config)
         detectors = load_config(args.network_config)
@@ -40,18 +42,28 @@ def main(argv=None, runtime_factory=None):
             runtime_factory = Runtime
         for sig in (signal.SIGINT, signal.SIGTERM):
             old_signals[sig] = signal.signal(sig, lambda *_: stopped.set())
+        if args.aggregation_config:
+            from aggregation.config import load_config as load_monitoring
+            from aggregation.metrics import ControllerMetrics, serve_metrics
+            monitoring = load_monitoring(args.aggregation_config, args.network_config)
+            metrics = ControllerMetrics(detectors)
+            metrics_server = serve_metrics(monitoring['bind'], monitoring['controller_metrics_port'],
+                                           metrics.registry)
         with runtime_factory(args.address, args.device_id) as runtime:
             migrator = None
             if state_config['enabled'] and args.live:
                 from .state_transfer import make_coordinator
                 migrator = make_coordinator(runtime, detectors, args.network_config, state_config)
             adaptive = AdaptiveController(runtime, client, config, detectors, live=args.live,
-                                          acknowledge_state_loss=args.acknowledge_state_loss, migrator=migrator)
+                                          acknowledge_state_loss=args.acknowledge_state_loss, migrator=migrator,
+                                          metrics=metrics)
             for _ in range(args.iterations):
                 if stopped.is_set():
                     break
                 start = time.monotonic()
                 result = adaptive.step()
+                if metrics is not None:
+                    metrics.update(adaptive, result)
                 print(json.dumps(result, allow_nan=False, sort_keys=True), flush=True)
                 if result['status'] == 'fault':
                     return 1
@@ -63,6 +75,9 @@ def main(argv=None, runtime_factory=None):
               flush=True)
         return 1
     finally:
+        if metrics_server is not None:
+            metrics_server.shutdown()
+            metrics_server.server_close()
         for sig, handler in old_signals.items():
             signal.signal(sig, handler)
 

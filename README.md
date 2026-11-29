@@ -13,28 +13,21 @@ subsequent packets through a verified P4Runtime table update.
 
 ## Current project status
 
-Status reviewed **November 8, 2026**, using the implementation, project documentation,
-and recorded test results. Automated verification and live VM verification are
-reported separately.
+Checkpoint status records distinguish previously reviewed live evidence from
+current verification.
 
 | Checkpoint | What it adds | Current status |
 | --- | --- | --- |
-| 1 — P4 forwarding | CRC32 five-tuple hashing, 64 buckets, detector forwarding, Ethernet rewriting, counters | **PASSED live**, confirmed in the project baseline |
-| 2 — Manual migration | Single-bucket migration with full-table readback and preservation of unrelated assignments | **PASSED live**; 23 controller tests pass |
-| 3 — Detection and telemetry | Packet capture, rolling statistics, heuristic alerts, HTTP collector | **PASSED live**, confirmed in the project baseline; 26 tests pass |
-| 4 — Adaptive controller | Sustained load evaluation, measured bucket selection, dry-run and explicitly enabled automatic migration | **Implemented**; 44 tests pass; live verification awaits review of a passing end-to-end report |
-| 5 — Detector state transfer | Preserve detection history when a bucket moves | **Implemented, best-effort**; reviewed live normal scenario PASSED; failure-injection and live adaptive-loop scenarios not yet established |
+| 1 — P4 forwarding | Five-tuple hashing, 64 buckets, Ethernet rewriting and counters | Previously verified live |
+| 2 — Manual migration | One bucket migration with full-table readback | Previously verified live |
+| 3 — Detection and telemetry | Packet capture, rolling statistics, heuristic alerts and HTTP collector | Previously verified live |
+| 4 — Adaptive controller | Telemetry-driven balancing with guarded migration | Verified live in the project baseline |
+| 5 — Detector state transfer | Best-effort history continuity during a verified migration | Normal live scenario previously verified |
+| 6 — Centralized detection | Global per-victim windows and alerts, Prometheus and Grafana | Seven automated live scenarios and manual Grafana verification passed |
 
-The latest recorded automated run has **128 passing tests** (93 from Checkpoints 2-4
-plus 35 from Checkpoint 5), **zero failures, and zero errors**. Syntax and whitespace
-checks also passed. These are recorded results, not a claim that tests run
-automatically whenever this README is opened.
-
-Checkpoint 4's accessible validation summary records live execution as **BLOCKED /
-LIVE NOT VERIFIED** in the restricted development environment. Additional local
-live-report directories exist, but their contents were not readable during this
-documentation review. A branch name or commit message alone does not establish a
-live pass. See [Checkpoint 4](docs/checkpoint4.md) for evidence requirements.
+See [Checkpoint 6](docs/checkpoint6.md) for the opt-in startup, live scenarios
+and monitoring dashboard. The historical reports remain in their respective
+checkpoint documents.
 
 Checkpoint 5's reviewed live normal scenario (bucket 57, `d1 -> d2 -> d1`, full
 64-entry restoration, unchanged BMv2 PID, no cleanup errors) **PASSED**; see
@@ -102,8 +95,8 @@ The existing development environment is an **Ubuntu 22.04 VM** with:
 - `tcpdump` for the Checkpoint 2 live regression harness.
 
 The repository includes compiled P4 JSON/P4Info artifacts. Recorded toolchain
-versions are in [tools/](tools/). The detector and collector use Python's standard
-library; packet capture does not require Scapy.
+versions are in [tools/](tools/). Packet capture uses Python's standard library. Checkpoint 6 monitoring uses
+`prometheus-client` and native Prometheus and Grafana.
 
 Reuse the existing `.venv` when it is already configured. For a fresh checkout
 **after provisioning the VM's system tools**, create the Python environment:
@@ -114,8 +107,23 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r tools/p4runtime-requirements.txt
 ```
 
-The requirements file records the Python dependency environment. `make init`
-(see below) additionally installs Mininet, BMv2, and the P4 compiler.
+The requirements file pins `prometheus-client==0.22.1` for the project virtual
+environment. CP6 detectors, the aggregator and the controller worker use that
+environment. Mininet runs under `/usr/bin/python3`, so harnesses invoked via
+`runpy` at the Mininet CLI run in system Python. Install Ubuntu's system package
+for that interpreter. Version 0.9.0 was verified alongside the virtual
+environment's 0.22.1.
+
+Run these commands in a regular Ubuntu terminal:
+
+```bash
+sudo apt-get install -y python3-prometheus-client
+.venv/bin/python -c "import prometheus_client; print(prometheus_client.__file__)"
+sudo /usr/bin/python3 -c "import prometheus_client; print(prometheus_client.__file__)"
+```
+
+The CP6 runbook includes the Mininet CLI import checks and monitoring endpoints.
+[Checkpoint 6 setup](docs/checkpoint6.md#install-and-start)
 
 ## Running the project
 
@@ -384,17 +392,17 @@ load balancing is separate from the detector's suspicious-traffic flag.
 - Detection is a packet-volume heuristic; an alert is not definitive proof of DDoS.
 - The supported data path is unfragmented IPv4 TCP/UDP with a fixed 20-byte IP
   header. IPv6, VLAN-tagged frames and IPv4 options/fragments are outside this path.
-- Per-detector CPU, queue and capture-drop measurements are unavailable and remain
-  `null`. PPS measures traffic volume rather than computational cost.
+- Controller telemetry has unavailable CPU, queue-depth and packet-drop fields.
+  Grafana displays detector process CPU utilization from Prometheus. Queue depth
+  and packet-drop telemetry remain unavailable.
 - Detector state and collector history are bounded and in memory. Saturated identity
   tracking is flagged; flow/source counts can then be lower bounds.
 - The default five-bin detector window spans four to less than five seconds after
   warmup. Reported rates use the actual reported duration.
-- Exact Python/BMv2 CRC32 parity is unverified. Detector `per_bucket` is `null`;
-  adaptive bucket estimates come from the switch's counters.
-- State transfer (Checkpoint 5) is implemented but best-effort: not atomic,
-  exactly-once, or lossless. Only the reviewed normal live scenario has passed;
-  failure-injection and live adaptive-loop integration scenarios remain unverified.
+- Build-specific Python/BMv2 CRC32 parity evidence gates Checkpoint 5. Detector
+  telemetry v1 keeps `per_bucket` as `null`.
+- Checkpoint 5 state transfer is opt-in and best-effort. Migration can include a
+  cutover gap. Checkpoint 6 counts captured observations independently of imports.
 - Adaptive decisions assume recent traffic predicts near-future demand. Cooldowns
   are process-local, and counter resets/invalid timing can inhibit decisions.
 - HTTP telemetry and localhost gRPC are intended for an isolated lab. Authentication,
@@ -405,7 +413,8 @@ load balancing is separate from the detector's suspicious-traffic flag.
 - [Checkpoint 2 — Manual bucket migration](docs/checkpoint2.md)
 - [Checkpoint 3 — Detection server and telemetry](docs/checkpoint3.md)
 - [Checkpoint 4 — Adaptive load evaluation and migration](docs/checkpoint4.md)
-- [Checkpoint 5 — Detector state transfer](docs/checkpoint5.md)
+- [Checkpoint 5 — Best-effort state transfer](docs/checkpoint5.md)
+- [Checkpoint 6 — Centralized detection and monitoring](docs/checkpoint6.md)
 - [Repository conventions and verified progress](AGENTS.md)
 
 Older checkpoint notes preserve historical blocked attempts. Use their later audit

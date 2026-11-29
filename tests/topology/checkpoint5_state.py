@@ -23,7 +23,7 @@ from detectors.bucket_state import load_state_config
 FLOW = ('10.0.0.1', '10.0.1.100', 40009, 9000, 17)
 
 
-def exercise(net, *, state_config, allow_live=False, failure=None):
+def exercise(net, *, state_config, allow_live=False, failure=None, observe_phase=None, aggregation_config=None):
     directory = Path(tempfile.mkdtemp(prefix='checkpoint5-live-', dir=ROOT / 'logs'))
     report = dict(status='BLOCKED', failure_injection=failure, phases={}, cleanup_errors=[],
                   worker_report=str(directory / 'worker-report.json'))
@@ -101,6 +101,8 @@ def exercise(net, *, state_config, allow_live=False, failure=None):
         files.append(log)
         command = [str(ROOT / '.venv/bin/python'), str(ROOT / 'tests/topology/checkpoint5_worker.py'),
                    '--state-config', str(Path(state_config).resolve()), '--report', str(directory / 'worker-report.json')]
+        if aggregation_config is not None:
+            command += ['--aggregation-config', str(Path(aggregation_config).resolve())]
         if failure is not None:
             command += ['--failure', failure]
         worker = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
@@ -111,6 +113,8 @@ def exercise(net, *, state_config, allow_live=False, failure=None):
         initial = ready['assignments']
         report['initial_assignments'] = initial
         report['switch_pids_before'] = environment['switch_pids']
+        if observe_phase:
+            observe_phase('ready', ready)
         flow = FLOW[:3]+(9002, 17)
         bucket = bucket_for(flow)
         source = initial[str(bucket)]
@@ -118,6 +122,8 @@ def exercise(net, *, state_config, allow_live=False, failure=None):
         report.update(flow=list(flow), bucket_id=bucket, source=source, destination=destination)
         before = request('sample')
         before_total = bucket_state(source)['bucket_state']['packets_total']
+        if observe_phase:
+            observe_phase('before_send', dict(flow=flow, owner=source))
         count = send(20, 'before-migration')
         after = request('sample')
         deltas = {b: after['counters'][b]-before['counters'][b] for b in before['counters']}
@@ -128,6 +134,8 @@ def exercise(net, *, state_config, allow_live=False, failure=None):
         if not any(flow_key in b['flows'] for b in observed['state']['bins']):
             raise AssertionError('source lacks relevant per-flow rolling state')
         report['phases']['before'] = dict(packets=count, actual_bucket_deltas=deltas, state=observed)
+        if observe_phase:
+            observe_phase('before_migration', dict(flow=flow, owner=source, packets=count))
         migration = request('migrate', bucket_id=bucket, destination=destination)
         report['phases']['migration'] = migration
         if failure in ('unavailable_destination', 'invalid_payload', 'p4_failure'):
@@ -156,6 +164,8 @@ def exercise(net, *, state_config, allow_live=False, failure=None):
                 raise AssertionError('destination lacks the transferred stateful flow')
             baseline = imported['bucket_state']['packets_total']
             before = request('sample')
+            if observe_phase:
+                observe_phase('after_migration', dict(flow=flow, owner=destination))
             continuing = send(20, 'after-migration')
             after = request('sample')
             if after['counters'][str(bucket)]-before['counters'][str(bucket)] != continuing:
@@ -164,6 +174,8 @@ def exercise(net, *, state_config, allow_live=False, failure=None):
             if bucket_state(source)['bucket_state']['packets_total'] != observed['bucket_state']['packets_total']:
                 raise AssertionError('source continued to receive the migrated test flow')
             report['phases']['after'] = dict(packets=continuing, imported=imported, continued=continued)
+            if observe_phase:
+                observe_phase('after_send', dict(flow=flow, owner=destination, packets=continuing))
             report['status'] = 'PASSED'
     except PermissionError as exc:
         report.update(status='BLOCKED', error=str(exc))
