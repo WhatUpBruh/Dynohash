@@ -1,5 +1,6 @@
 """Test-only single P4Runtime owner for the existing-Mininet state-transfer harness."""
 import argparse
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import signal
@@ -19,6 +20,7 @@ def main():
     parser.add_argument('--state-config', required=True)
     parser.add_argument('--report', required=True)
     parser.add_argument('--failure', choices=('unavailable_destination', 'invalid_payload', 'duplicate_request', 'timeout', 'p4_failure'))
+    parser.add_argument('--aggregation-config')
     args = parser.parse_args()
     report = dict(status='FAILED', scope='worker protocol/restoration only', cleanup_errors=[], events=[])
     def reply(value):
@@ -26,6 +28,7 @@ def main():
     def stop(*_):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stop)
+    metrics_server = metrics = None
     original, touched, coordinator = None, None, None
     transaction = str(uuid.uuid4())
     try:
@@ -38,6 +41,15 @@ def main():
             buckets = BucketController(runtime, load_config())
             original = buckets.assignments()
             coordinator = make_coordinator(runtime, load_config(), ROOT / 'config/dynohash.json', config)
+            if args.aggregation_config:
+                from aggregation.config import load_config as load_monitoring
+                from aggregation.metrics import ControllerMetrics, serve_metrics
+                monitor = load_monitoring(args.aggregation_config)
+                metrics = ControllerMetrics(load_config())
+                for name in metrics.ids:
+                    metrics.owners.labels(name).set(sum(owner == name for owner in original.values()))
+                metrics_server = serve_metrics(monitor['bind'], monitor['controller_metrics_port'],
+                                               metrics.registry)
             real_call = coordinator.client.call
             duplicate_done = False
             timeout_done = False
@@ -84,8 +96,13 @@ def main():
                         bucket, destination = request['bucket_id'], request['destination']
                         touched = (bucket, destination)
                         try:
-                            coordinator.migrate(bucket, destination, expected_assignments=original,
-                                                transfer_id_value=transaction)
+                            with metrics.measure_migration() if metrics else nullcontext():
+                                coordinator.migrate(bucket, destination, expected_assignments=original,
+                                                    transfer_id_value=transaction)
+                            if metrics:
+                                current = buckets.assignments()
+                                for name in metrics.ids:
+                                    metrics.owners.labels(name).set(sum(owner == name for owner in current.values()))
                             value = dict(status='migrated', event=coordinator.last_event)
                         except Exception as exc:
                             if args.failure not in ('unavailable_destination', 'invalid_payload', 'timeout', 'p4_failure'):
@@ -134,6 +151,9 @@ def main():
         report['error'] = repr(exc)
         reply(dict(status='fault', error=str(exc)))
     finally:
+        if metrics_server is not None:
+            metrics_server.shutdown()
+            metrics_server.server_close()
         Path(args.report).write_text(json.dumps(report, indent=2))
     return 0 if report['status'] == 'PASSED' and 'error' not in report else 1
 

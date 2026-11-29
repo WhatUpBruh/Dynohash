@@ -1,4 +1,5 @@
 """Deterministic adaptive policy and fail-closed orchestration; no pipeline provisioning."""
+from contextlib import nullcontext
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -125,12 +126,13 @@ def select_candidate(loads, rates, owners, config, now, bucket_actions):
 
 class AdaptiveController:
     def __init__(self, runtime, collector, config, detectors, *, live=False,
-                 acknowledge_state_loss=False, monotonic=time.monotonic, wall=time.time, migrator=None):
+                 acknowledge_state_loss=False, monotonic=time.monotonic, wall=time.time, migrator=None, metrics=None):
         if live and not acknowledge_state_loss:
             raise ValueError('live migration requires explicit acknowledgement of detector state loss')
         self.runtime, self.collector, self.config = runtime, collector, config
         self.buckets = BucketController(runtime, detectors)
         self.migrator = migrator if migrator is not None else self.buckets
+        self.metrics = metrics
         self.live = live
         self.monotonic, self.wall = monotonic, wall
         self.previous = None
@@ -280,14 +282,16 @@ class AdaptiveController:
                 # the whole table and preserves unrelated entries. No auto retry.
                 write_attempted = True
                 self.attempted_candidate = dict(candidate)
-                changed = self.migrator.migrate(candidate['bucket'], candidate['destination'],
-                                               expected_assignments=confirmed.owners, before_write=final_guard)
-                if not changed:
-                    raise ControllerError('unexpected migration no-op after confirmation')
-                expected = dict(confirmed.owners)
-                expected[candidate['bucket']] = candidate['destination']
-                if self.buckets.assignments() != expected:
-                    raise ControllerError('adaptive final full-table readback mismatch')
+                measurement = self.metrics.measure_migration() if self.metrics else nullcontext()
+                with measurement:
+                    changed = self.migrator.migrate(candidate['bucket'], candidate['destination'],
+                                                   expected_assignments=confirmed.owners, before_write=final_guard)
+                    if not changed:
+                        raise ControllerError('unexpected migration no-op after confirmation')
+                    expected = dict(confirmed.owners)
+                    expected[candidate['bucket']] = candidate['destination']
+                    if self.buckets.assignments() != expected:
+                        raise ControllerError('adaptive final full-table readback mismatch')
                 self.expected = expected
                 self.previous = None
                 result.update(status='migrated', reason='one MODIFY; full-table readback verified')

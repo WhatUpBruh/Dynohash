@@ -6,7 +6,7 @@ import json
 from .bucket_state import bucket_id, encode_stats
 
 
-def make_state_server(address, store, allowed_peers):
+def make_state_server(address, store, allowed_peers, *, metrics=None):
     ip = ipaddress.IPv4Address(address[0])
     if ip.is_unspecified or ip.is_multicast:
         raise ValueError('state API requires a specific management address')
@@ -92,5 +92,7 @@ def make_state_server(address, store, allowed_peers):
             except (ValueError, TypeError, UnicodeError, RecursionError, OSError) as exc:
                 self.reply(400, {'error': str(exc)[:160]})
                 return
+            if metrics is not None:
+                metrics.state.labels(operation).inc()
             self.reply(200, result)
     return HTTPServer(address, Handler)

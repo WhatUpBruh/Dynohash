@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: DynoHash
+    type: file
+    allowUiUpdates: false
+    options:
+      path: $DYNOHASH_GRAFANA_DASHBOARDS

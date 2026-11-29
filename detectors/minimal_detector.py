@@ -59,6 +59,8 @@ def main():
     parser.add_argument('--network-config', type=Path, default=ROOT / 'config/dynohash.json')
     parser.add_argument('--collector-url', help='Override management HTTP endpoint')
     parser.add_argument('--state-config', type=Path, default=ROOT / 'config/checkpoint5.json')
+    parser.add_argument('--aggregation-config', type=Path)
+    parser.add_argument('--allow-observation-test-pause', action='store_true')
     args = parser.parse_args()
     config = json.loads(args.config.read_text())
     if args.collector_url:
@@ -74,9 +76,26 @@ def main():
         parser.error('use configured detector data interface: ' + expected)
     mac = bytes.fromhex(detectors[args.server_id]['mac'].replace(':', ''))
     stopped = threading.Event()
+    paused = threading.Event()
     lock = threading.Lock()
     stats = Statistics(config)
     sender = Sender(config['collector_url'], config['http_timeout_seconds'])
+    observations = metrics = metrics_server = observation_worker = None
+    if args.aggregation_config:
+        from aggregation.config import load_config
+        from aggregation.metrics import DetectorMetrics, serve_metrics
+        from aggregation.observations import Observations, publish as publish_observations
+        observation_config = load_config(args.aggregation_config, args.network_config)
+        if args.server_id not in observation_config['expected_detectors']:
+            parser.error('detector missing from aggregation configuration')
+        metrics = DetectorMetrics()
+        if args.allow_observation_test_pause:
+            def toggle_observations(*_):
+                if paused.is_set():
+                    paused.clear()
+                else:
+                    paused.set()
+            signal.signal(signal.SIGUSR1, toggle_observations)
     state, state_server, state_thread = None, None, None
     from detectors.bucket_state import StateStore, load_state_config
     state_config = load_state_config(args.state_config)
@@ -90,15 +109,22 @@ def main():
         state = StateStore(args.server_id, state_config, config, attribution)
         address = detectors[args.server_id]['management_ip']
         peers = [network['management_bridge_ip']] + [d['management_ip'] for d in detectors.values()]
-        state_server = make_state_server((address, state_config['port']), state, peers)
+        state_server = make_state_server((address, state_config['port']), state, peers, metrics=metrics)
     signal.signal(signal.SIGINT, lambda *_: stopped.set())
     signal.signal(signal.SIGTERM, lambda *_: stopped.set())
 
     def publish():
+        previous_alert_count = 0
         while not stopped.is_set():
             start = time.monotonic()
             with lock:
                 payload = stats.snapshot(args.server_id)
+                alert_count = stats.alert_count
+            if metrics is not None:
+                metrics.pps.set(payload['packet_rate_pps'])
+                metrics.bps.set(payload['byte_rate_bps'] / 8)
+                metrics.alerts.inc(alert_count - previous_alert_count)
+                previous_alert_count = alert_count
             if state is not None:
                 state.tick()
             delivered = sender.send(payload)
@@ -110,6 +136,13 @@ def main():
     with socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0800)) as capture:
         capture.bind((args.interface, 0))
         capture.settimeout(.2)
+        if metrics is not None:
+            observations = Observations(args.server_id, observation_config)
+            metrics_server = serve_metrics(detectors[args.server_id]['management_ip'],
+                                           observation_config['detector_metrics_port'], metrics.registry)
+            observation_worker = threading.Thread(target=publish_observations,
+                                                  args=(observations, stopped, metrics, paused), daemon=True)
+            observation_worker.start()
         worker = threading.Thread(target=publish, name='telemetry', daemon=True)
         worker.start()
         if state_server is not None:
@@ -127,6 +160,10 @@ def main():
                     continue
                 parsed = parse_frame(frame, mac)
                 if parsed:
+                    if observations is not None:
+                        observations.observe(*parsed)
+                        metrics.packets.inc()
+                        metrics.bytes.inc(parsed[1])
                     with lock:
                         stats.observe(*parsed)
                     if state is not None:
@@ -134,6 +171,10 @@ def main():
         finally:
             stopped.set()
             worker.join(timeout=config['http_timeout_seconds'] + 3)
+            if observation_worker is not None:
+                observation_worker.join(timeout=observation_config['http_timeout_seconds'] + 1)
+                metrics_server.shutdown()
+                metrics_server.server_close()
             if state_thread is not None:
                 state_server.shutdown()
                 state_server.server_close()

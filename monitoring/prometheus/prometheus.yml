@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 2s
+  scrape_timeout: 1s
+
+scrape_configs:
+  - job_name: dynohash-detector
+    static_configs:
+      - targets: ["172.18.50.11:9106"]
+        labels: {detector: d1}
+      - targets: ["172.18.50.12:9106"]
+        labels: {detector: d2}
+      - targets: ["172.18.50.13:9106"]
+        labels: {detector: d3}
+  - job_name: dynohash-controller
+    static_configs:
+      - targets: ["172.18.50.1:9107"]
+  - job_name: dynohash-aggregator
+    static_configs:
+      - targets: ["172.18.50.1:8092"]
