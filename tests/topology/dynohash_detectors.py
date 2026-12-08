@@ -2,8 +2,10 @@
 #!/usr/bin/env python3
 
 import os
+import argparse
 import signal
 import subprocess
+import tempfile
 import time
 
 from mininet.net import Mininet
@@ -33,10 +35,11 @@ def run_command(command):
     subprocess.run(command, check=True)
 
 
-def main():
-    if not os.path.isfile(P4_JSON):
+def main(mode="hash"):
+    pipeline = P4_JSON if mode == "hash" else os.path.join(PROJECT, "build/checkpoint7/round-robin.json")
+    if not os.path.isfile(pipeline):
         raise FileNotFoundError(
-            "Compiled P4 pipeline not found: " + P4_JSON
+            "Compiled P4 pipeline not found: " + pipeline
         )
 
     net = Mininet(topo=None, build=False, controller=None)
@@ -148,7 +151,7 @@ def main():
             "--device-id", "0",
             *switch_ports,
             "--thrift-port", "9090",
-            P4_JSON,
+            pipeline,
             "--",
             "--grpc-server-addr",
             "127.0.0.1:50051"
@@ -159,7 +162,9 @@ def main():
             exist_ok=True
         )
 
-        with open(LOG_PATH, "w") as log_file:
+        with tempfile.NamedTemporaryFile(mode="w", prefix="bmv2-", suffix=".log",
+                                         dir=os.path.dirname(LOG_PATH), delete=False) as log_file:
+            info("*** BMv2 log: " + log_file.name + "\n")
             switch_process = subprocess.Popen(
                 command,
                 stdout=log_file,
@@ -170,7 +175,7 @@ def main():
 
         if switch_process.poll() is not None:
             raise RuntimeError(
-                "BMv2 exited unexpectedly. Check " + LOG_PATH
+                "BMv2 exited unexpectedly. Check " + log_file.name
             )
 
         info("*** DynoHash topology ready\n")
@@ -180,6 +185,7 @@ def main():
         info("*** d3 management: 172.18.50.13\n")
         info("*** P4Runtime: 127.0.0.1:50051\n")
 
+        net.dynohash_switch = switch_process
         CLI(net)
 
     finally:
@@ -217,5 +223,7 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Start a fresh DynoHash topology")
+    parser.add_argument("--mode", choices=("hash", "packet-round-robin"), default="hash")
     setLogLevel("info")
-    main()
+    main(parser.parse_args().mode)

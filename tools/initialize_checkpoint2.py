@@ -9,9 +9,11 @@ from p4runtime_sh import shell
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--new-empty-switch', action='store_true', required=True)
-parser.parse_args()
+parser.add_argument('--mode', choices=('hash', 'packet-round-robin'), default='hash')
+args = parser.parse_args()
+stem = ROOT / ('p4/dynohash' if args.mode == 'hash' else 'build/checkpoint7/round-robin')
 shell.setup(device_id=0, grpc_addr='127.0.0.1:50051', election_id=(0, 1),
-            config=shell.FwdPipeConfig(str(ROOT / 'p4/dynohash.p4info.txt'), str(ROOT / 'p4/dynohash.json')))
+            config=shell.FwdPipeConfig(str(stem.with_suffix('.p4info.txt')), str(stem.with_suffix('.json'))))
 shell.teardown()
 with Runtime() as runtime:
     # Build INSERT requests with the same wire encoding as MODIFY, only for initial provisioning.

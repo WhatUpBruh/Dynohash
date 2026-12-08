@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "captures": [
+    {
+      "path": "/home/dynohash/dynohash-datasets/cicddos2019/raw/SAT-01-12-2018_0750",
+      "bytes": 200000099,
+      "sha256": "796fcbec2fa5d6e1f356e3a2bc14b625f94fac121454af3307bb212acde7da80",
+      "format": "pcap",
+      "status": "SCANNED",
+      "link_type": 1,
+      "snaplen": 262144,
+      "packet_count": 348491,
+      "first_timestamp_ns": 1543686633956086000,
+      "last_timestamp_ns": 1543686639166852000,
+      "duration_ns": 5210766000,
+      "timestamp_regressions": 0,
+      "network_counts": {
+        "ipv4": 348484,
+        "other": 4,
+        "ipv6": 3
+      },
+      "ipv4_protocol_counts": {
+        "17": 348397,
+        "1": 40,
+        "89": 3,
+        "6": 44
+      },
+      "dispositions": {
+        "udp": 348397,
+        "unsupported_ip_protocol": 43,
+        "other": 4,
+        "ipv6": 3,
+        "tcp": 44
+      },
+      "capture_tail_error": null,
+      "unique_supported_flows": 111519,
+      "unique_supported_sources": 4,
+      "unique_supported_destinations": 4,
+      "distinct_limit": 250000,
+      "omitted_packets": {},
+      "most_active_supported_destinations": [
+        [
+          "192.168.50.1",
+          348417
+        ],
+        [
+          "172.16.0.5",
+          18
+        ],
+        [
+          "23.194.109.223",
+          4
+        ],
+        [
+          "192.168.50.7",
+          2
+        ]
+      ],
+      "supported_flow_size_histogram": {
+        "2": 49143,
+        "3": 1,
+        "4": 62281,
+        "6": 30,
+        "8": 16,
+        "10": 8,
+        "12": 8,
+        "14": 7,
+        "16": 10,
+        "18": 7,
+        "20": 8
+      },
+      "hash_evidence_sha256": "b8f748449debeb7cea4e4b6fc319e8e0dcea27c4951a36cccef027edb5aa8f9d",
+      "bucket_packets": [
+        5466,
+        5514,
+        5380,
+        5574,
+        5438,
+        5392,
+        5648,
+        5764,
+        5422,
+        5348,
+        5626,
+        5480,
+        5454,
+        5452,
+        5416,
+        5284,
+        5598,
+        5340,
+        5330,
+        5102,
+        5250,
+        5396,
+        5326,
+        5380,
+        5490,
+        5508,
+        5612,
+        5610,
+        5562,
+        5558,
+        5408,
+        5444,
+        5248,
+        5526,
+        5414,
+        5516,
+        5404,
+        5420,
+        5199,
+        5402,
+        5584,
+        5564,
+        5262,
+        5400,
+        5306,
+        5486,
+        5410,
+        5534,
+        5450,
+        5316,
+        5310,
+        5298,
+        5476,
+        5480,
+        5412,
+        5690,
+        5470,
+        5408,
+        5594,
+        5246,
+        5460,
+        5486,
+        5522,
+        5576
+      ],
+      "initial_owner_packets": {
+        "d1": 119692,
+        "d2": 115124,
+        "d3": 113625
+      }
+    }
+  ],
+  "label_files": []
+}

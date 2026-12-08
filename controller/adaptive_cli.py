@@ -50,6 +50,8 @@ def main(argv=None, runtime_factory=None):
             metrics_server = serve_metrics(monitoring['bind'], monitoring['controller_metrics_port'],
                                            metrics.registry)
         with runtime_factory(args.address, args.device_id) as runtime:
+            if getattr(runtime, 'packet_round_robin', False):
+                raise ValueError('adaptive controller requires hash forwarding')
             migrator = None
             if state_config['enabled'] and args.live:
                 from .state_transfer import make_coordinator

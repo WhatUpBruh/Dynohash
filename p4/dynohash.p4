@@ -106,6 +106,18 @@ control MyIngress(
     counter(1, CounterType.packets_and_bytes)
         unsupported_counter;
 
+#ifdef DYNOHASH_PACKET_ROUND_ROBIN
+    register<bit<2>>(1) round_robin_cursor;
+
+    @atomic
+    action select_round_robin_slot() {
+        bit<2> slot;
+        round_robin_cursor.read(slot, 0);
+        round_robin_cursor.write(0, slot == 2 ? 0 : slot + 1);
+        meta.bucket_id = (bit<6>) slot;
+    }
+#endif
+
     action forward_to_detector(
         bit<9> port,
         bit<48> detector_mac
@@ -174,6 +186,9 @@ control MyIngress(
 
             bucket_counter.count((bit<32>) meta.bucket_id);
 
+#ifdef DYNOHASH_PACKET_ROUND_ROBIN
+            select_round_robin_slot();
+#endif
             bucket_to_detector.apply();
         } else {
             unsupported_counter.count((bit<32>) 0);

@@ -1,8 +1,13 @@
 PYTHON := .venv/bin/python
+.DEFAULT_GOAL := init
 UBUNTU_VERSION := $(shell lsb_release -rs 2>/dev/null)
 P4LANG_REPO := https://download.opensuse.org/repositories/home:/p4lang/xUbuntu_$(UBUNTU_VERSION)
 
-.PHONY: init venv system-deps topology collector adaptive adaptive-live
+.PHONY: init venv system-deps topology collector adaptive adaptive-live checkpoint7-round-robin
+
+checkpoint7-round-robin:
+	mkdir -p build/checkpoint7
+	p4c-bm2-ss --p4v 16 -DDYNOHASH_PACKET_ROUND_ROBIN --p4runtime-files build/checkpoint7/round-robin.p4info.txt -o build/checkpoint7/round-robin.json p4/dynohash.p4
 
 # One-time setup: Python env + the system/P4 toolchain. Safe to re-run.
 init: venv system-deps

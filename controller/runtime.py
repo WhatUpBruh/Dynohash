@@ -42,6 +42,8 @@ class Runtime:
                 raise ControllerError('not primary: close existing P4Runtime shell/controller; do not increase election ID to preempt it')
             request = pb.GetForwardingPipelineConfigRequest(device_id=self.device_id, response_type=pb.GetForwardingPipelineConfigRequest.P4INFO_AND_COOKIE)
             self.info = self.stub.GetForwardingPipelineConfig(request, timeout=self.timeout).config.p4info
+            self.packet_round_robin = any(
+                r.preamble.name == 'MyIngress.round_robin_cursor' for r in self.info.registers)
             self.table = next(t for t in self.info.tables if t.preamble.name == 'MyIngress.bucket_to_detector')
             self.action = next(a for a in self.info.actions if a.preamble.name == 'MyIngress.forward_to_detector')
             self.key = next(m for m in self.table.match_fields if m.name == 'meta.bucket_id')

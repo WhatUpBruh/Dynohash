@@ -45,6 +45,7 @@ class DetectorMetrics(Metrics):
 class ControllerMetrics(Metrics):
     def __init__(self, ids):
         super().__init__('controller')
+        ProcessCollector(registry=self.registry)
         self.owners = self.metric(Gauge, 'buckets', 'Verified owned buckets', ('detector',))
         self.load = self.metric(Gauge, 'load_pps', 'Validated detector load', ('detector',))
         self.age = self.metric(Gauge, 'telemetry_age_seconds', 'Telemetry age at decision', ('detector',))
@@ -117,5 +118,6 @@ class AggregateCollector:
 
 def aggregate_metrics(store):
     metrics = Metrics('aggregator')
+    ProcessCollector(registry=metrics.registry)
     metrics.registry.register(AggregateCollector(store))
     return metrics.registry

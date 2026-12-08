@@ -24,6 +24,9 @@ current verification.
 | 4 — Adaptive controller | Telemetry-driven balancing with guarded migration | Verified live in the project baseline |
 | 5 — Detector state transfer | Best-effort history continuity during a verified migration | Normal live scenario previously verified |
 | 6 — Centralized detection | Global per-victim windows and alerts, Prometheus and Grafana | Seven automated live scenarios and manual Grafana verification passed |
+| 7 — Dataset and evaluation | Offline capture inventory and preparation, packet round-robin build, passive measurement and analysis | Partial implementation. Live comparison and combined automatic migration remain unverified. |
+
+See [Checkpoint 7](docs/checkpoint7.md) for the dataset inventory, evaluation workflow and validation status.
 
 See [Checkpoint 6](docs/checkpoint6.md) for the opt-in startup, live scenarios
 and monitoring dashboard. The historical reports remain in their respective

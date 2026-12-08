@@ -62,6 +62,8 @@ class BucketController:
         return self.assignments()[bucket_id(bucket)]
 
     def migrate(self, bucket, detector, *, expected_assignments=None, before_write=None):
+        if getattr(self.transport, 'packet_round_robin', False) is True:
+            raise ControllerError('bucket migration requires hash forwarding')
         bucket_id(bucket)
         if detector not in self.detectors:
             raise ControllerError(f'unknown detector {detector!r}; choose d1, d2, d3')

@@ -10,6 +10,9 @@ venv/
 # Logs and generated reports
 logs/
 *.log
+*.pcap
+*.pcapng
+/build/checkpoint7/
 
 # Temporary files
 *.tmp

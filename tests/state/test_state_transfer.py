@@ -1,6 +1,7 @@
 import copy
 import http.client
 import json
+import os
 from pathlib import Path
 import runpy
 import tempfile
@@ -119,7 +120,7 @@ class AttributionTests(unittest.TestCase):
             with self.subTest(flow=flow), self.assertRaises(ValueError):
                 bucket_for(flow)
     def test_oracle_evidence_matches_current_artifacts(self):
-        evidence = verify_evidence('logs/checkpoint5-hash.json')
+        evidence = verify_evidence(os.environ.get('DYNOHASH_HASH_EVIDENCE', 'logs/checkpoint5-hash.json'))
         self.assertEqual(len(evidence), 64)
 
     def test_live_pipeline_must_match_verified_json(self):
