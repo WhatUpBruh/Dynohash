@@ -64,6 +64,7 @@ def digest(value):
 
 
 def encode_stats(stats, now):
+    # Encode rolling history as ages so the destination can expire it on its own clock.
     return dict(packets_total=stats.total, bytes_total=stats.total_bytes,
                 started_age_seconds=min(now-stats.started, stats.config['window_seconds']),
                 last_alert_age_seconds=None if stats.last_alert == -math.inf else max(0, now-stats.last_alert),
@@ -318,6 +319,7 @@ class StateStore:
                     elapsed = max(0, self.wall()-record['snapshot']['created_at'],
                                   record['age_at_prepare'] + now-record['prepared_at'])
                     stats = decode_stats(record['snapshot']['state'], self.detector_config, now, elapsed)
+                    # Keep packets captured by the destination while the transfer was pending.
                     self.buckets[bucket] = dict(stats=merge_stats(stats, record['delta'], now),
                                                first_seen=record['snapshot']['first_seen'], last_seen=self.wall())
                     record['proof'] = dict(imported_packets_total=record['snapshot']['state']['packets_total'],

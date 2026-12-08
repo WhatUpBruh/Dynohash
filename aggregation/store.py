@@ -112,6 +112,7 @@ class Store:
             self.next_start += self.width
 
     def finalize(self, start):
+        # A missing report differs from a detector reporting an empty window.
         reports = self.open.pop(start, {})
         missing = sorted(set(self.ids) - reports.keys())
         truncated = sorted(name for name, r in reports.items() if r['truncated'])

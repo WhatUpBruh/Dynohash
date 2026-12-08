@@ -1,4 +1,4 @@
-# Python
+# Python and local tooling
 __pycache__/
 *.py[cod]
 .venv/
@@ -6,27 +6,36 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.tox/
+.nox/
+.coverage
+htmlcov/
 
-# Logs and generated reports
-logs/
+# Builds, run output, and local datasets
+/build/
+/logs/
+/results/
+/experiments/
+/failed-attempts/
+/datasets/
+/prometheus-data/
+/grafana-data/
 *.log
 *.pcap
 *.pcapng
-/build/checkpoint7/
+*.cap
 
-# Temporary files
+# Temporary and editor files
 *.tmp
 *.swp
+*.swo
 *~
-
-# Editor settings
 .vscode/
 .idea/
-
-# OS files
 .DS_Store
+Thumbs.db
 
-# Secrets
+# Local credentials
 .env
 .env.*
 !.env.example

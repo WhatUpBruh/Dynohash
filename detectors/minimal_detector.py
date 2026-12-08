@@ -160,6 +160,7 @@ def main():
                     continue
                 parsed = parse_frame(frame, mac)
                 if parsed:
+                    # Global observations count fresh captures independently of imported state.
                     if observations is not None:
                         observations.observe(*parsed)
                         metrics.packets.inc()

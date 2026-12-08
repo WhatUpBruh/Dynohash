@@ -139,6 +139,7 @@ def observe(directory, repeat):
             if any(row['packets'] != 0 for row in samples[0]['detectors'].values()):
                 raise ValueError('benign experiment requires an idle, fresh detector baseline')
             handshake.check_peer(result_dir, 'sender', attempt_id)
+            # Release the sender only after the observer has recorded its idle baseline.
             release_at = time.monotonic() + handshake.SEND_OFFSET
             launch_deadline = release_at + handshake.LAUNCH_GRACE
             handshake.publish(result_dir, 'measurement-start.json', dict(

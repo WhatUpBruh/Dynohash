@@ -196,6 +196,7 @@ class StateCoordinator:
             if current == event['original_assignments']:
                 if event['p4_modify_calls']:
                     raise StateTransferError('P4 was already attempted; refusing another MODIFY for this ID')
+                # Stage the snapshot before changing switch ownership.
                 prepared = self.rpc(event, destination, 'prepare', snapshot=event['snapshot'])
                 if prepared['snapshot_digest'] != event['snapshot_digest'] or prepared['status'] not in ('prepared', 'committed'):
                     raise StateTransferError('destination preparation proof differs')
@@ -236,6 +237,7 @@ class StateCoordinator:
             status = self.rpc(event, destination, 'status')
             if status['boot_id'] != event['destination_boot_id'] or status['snapshot_digest'] != event['snapshot_digest']:
                 raise StateTransferError('prepared destination restarted or changed')
+            # Activate staged history only after the full ownership check.
             if status['status'] == 'prepared':
                 self.rpc(event, destination, 'commit', owner=destination, ownership_digest=digest(expected))
             self.verify_destination(event)
@@ -257,6 +259,7 @@ class StateCoordinator:
             if event is not None:
                 event['error'] = str(exc)
                 try:
+                    # A failed write response can leave the switch on either owner.
                     actual = BucketController(self.runtime, self.detectors).assignments()
                     event['reconciled_assignments'] = actual
                     if actual == event['original_assignments']:

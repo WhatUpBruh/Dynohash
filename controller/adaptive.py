@@ -108,6 +108,7 @@ def select_candidate(loads, rates, owners, config, now, bucket_actions):
         if (owner != source or rate < config['minimum_bucket_pps'] or rate > loads[source] or
                 now - bucket_actions.get(bucket, -float('inf')) < config['bucket_cooldown_seconds']):
             continue
+        # Estimate the effect of moving the whole bucket at its measured rate.
         predicted = dict(loads)
         predicted[source] -= rate
         predicted[target] += rate
@@ -220,12 +221,14 @@ class AdaptiveController:
                 self.reset_sustain()
                 result['reason'] = 'balanced or below hysteresis exit'
                 return result
+            # Keep the current pair through the hysteresis band. A new pair must qualify again.
             if self.pair != pair:
                 self.reset_sustain()
                 if gap < self.config['imbalance_enter_pps'] or ratio < self.config['imbalance_enter_ratio']:
                     result['reason'] = 'below imbalance entry threshold'
                     return result
                 self.pair, self.since = pair, now
+            # Wait for sustained imbalance before considering a migration.
             result['sustained_seconds'] = now - self.since
             if now - self.since < self.config['sustained_seconds']:
                 result['reason'] = 'waiting for sustained imbalance'

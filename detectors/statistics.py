@@ -103,6 +103,7 @@ class Statistics:
         suspicious = (duration >= self.config['minimum_window_seconds'] and
                       packets >= self.config['minimum_packets'] and
                       packets / duration > self.config['threshold_pps'])
+        # Cooldown limits repeated alerts while the current workload can stay suspicious.
         if suspicious and now - self.last_alert >= self.config['cooldown_seconds']:
             self.last_alert = now
             self.alert_count += 1
